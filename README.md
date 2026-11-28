@@ -77,3 +77,18 @@ import 'marked-down'
 ```
 
 The rest is the same.
+
+### Mermaid Diagrams
+
+Fenced `mermaid` code blocks are automatically rendered as SVG diagrams (Mermaid is lazy-loaded only when a diagram is present and follows `prefers-color-scheme`):
+
+````html
+<marked-down>
+```mermaid
+flowchart LR
+  A[Author] --> B[Diagram]
+```
+</marked-down>
+````
+
+Style rendered diagram containers across the Shadow DOM boundary using `marked-down::part(mermaid)` or the `--marked-down-mermaid-background-color` and `--marked-down-mermaid-border-color` CSS custom properties.
