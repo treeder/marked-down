@@ -77,3 +77,20 @@ import 'marked-down'
 ```
 
 The rest is the same.
+
+### Mermaid Diagrams
+
+Fenced `mermaid` code blocks are automatically rendered as SVG diagrams (Mermaid is lazy-loaded only when a diagram is present and follows `prefers-color-scheme`):
+
+````html
+<marked-down>
+```mermaid
+flowchart LR
+  A[Author] --> B[Diagram]
+```
+</marked-down>
+````
+
+Style rendered diagram containers across the Shadow DOM boundary using `marked-down::part(mermaid)` or the `--marked-down-mermaid-background-color`, `--marked-down-mermaid-border-color`, and `--marked-down-error-color` CSS custom properties.
+
+For XSS hardening against untrusted Markdown, Mermaid runs with `securityLevel: 'strict'` and `htmlLabels: false`, and rendered SVGs are sanitized with DOMPurify with `<foreignObject>` stripped. Diagram types that rely on `<foreignObject>` for node labels (such as `mindmap` or `timeline`) may therefore render without labels.

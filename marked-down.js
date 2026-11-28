@@ -5,6 +5,75 @@ import { markedHighlight } from "https://cdn.jsdelivr.net/npm/marked-highlight@2
 import hljs from 'https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11/build/es/highlight.min.js'
 import purify from 'https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.es.js'
 
+const MERMAID_CDN_URL = 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs'
+
+let mermaidPromise = null
+let mermaidRenderQueue = Promise.resolve()
+let mermaidRenderCounter = 0
+let mermaidInitializedTheme = null
+
+function escapeHtml(unsafe) {
+  return String(unsafe)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#039;')
+}
+
+function isDarkMode() {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-color-scheme: dark)').matches
+    : false
+}
+
+async function loadMermaid() {
+  if (!mermaidPromise) {
+    mermaidPromise = import(MERMAID_CDN_URL).then((mod) => mod.default ?? mod)
+  }
+  try {
+    return await mermaidPromise
+  } catch (err) {
+    mermaidPromise = null
+    throw err
+  }
+}
+
+function renderMermaidSvg(source, theme) {
+  const run = async () => {
+    const mermaid = await loadMermaid()
+    if (mermaidInitializedTheme !== theme) {
+      mermaid.initialize({
+        startOnLoad: false,
+        securityLevel: 'strict',
+        suppressErrorRendering: true,
+        theme,
+        htmlLabels: false,
+        flowchart: { htmlLabels: false },
+        class: { htmlLabels: false },
+      })
+      mermaidInitializedTheme = theme
+    }
+    const id = `marked-down-mermaid-${++mermaidRenderCounter}`
+    try {
+      const { svg } = await mermaid.render(id, source)
+      return purify.sanitize(svg, {
+        USE_PROFILES: { svg: true, svgFilters: true },
+        ADD_TAGS: ['style'],
+        FORBID_TAGS: ['script', 'foreignObject'],
+      })
+    } finally {
+      if (typeof document !== 'undefined') {
+        document.getElementById(`d${id}`)?.remove()
+      }
+    }
+  }
+
+  const result = mermaidRenderQueue.then(run, run)
+  mermaidRenderQueue = result.catch(() => {})
+  return result
+}
+
 export class MarkedDown extends LitElement {
 
   static {
@@ -13,10 +82,11 @@ export class MarkedDown extends LitElement {
     })
     marked.use(markedHighlight({
       highlight: function (code, lang) {
-        // console.log('code:', code, 'lang:', lang)
-        // const hljs = highlightjs
+        const normalizedLang = (lang || '').trim().split(/\s+/)[0].toLowerCase()
+        if (normalizedLang === 'mermaid') {
+          return escapeHtml(code)
+        }
         const language = hljs.getLanguage(lang) ? lang : 'plaintext'
-        // console.log('language:', language)
         return hljs.highlight(code, { language: language }).value
       },
       langPrefix: 'hljs language-',
@@ -211,6 +281,32 @@ export class MarkedDown extends LitElement {
         border-radius: 0;
       }
 
+      .mermaid-diagram {
+        margin: 0.875em 0;
+        padding: 12px;
+        border: 1px solid var(--marked-down-mermaid-border-color, var(--md-sys-color-outline-variant, #e2e8f0));
+        border-radius: 8px;
+        background-color: var(
+          --marked-down-mermaid-background-color,
+          var(--md-sys-color-surface-container-lowest, #ffffff)
+        );
+        overflow-x: auto;
+        text-align: center;
+      }
+
+      .mermaid-diagram svg {
+        max-width: 100%;
+        height: auto;
+        display: block;
+        margin: 0 auto;
+      }
+
+      .mermaid-error {
+        margin: -0.5em 0 0.875em 0;
+        font-size: 0.8em;
+        color: var(--marked-down-error-color, var(--md-sys-color-error, #b91c1c));
+      }
+
       @media (prefers-color-scheme: dark) {
         h1,
         h2,
@@ -247,6 +343,21 @@ export class MarkedDown extends LitElement {
 
         img {
           border-color: var(--md-sys-color-outline-variant, rgba(255, 255, 255, 0.14));
+        }
+
+        .mermaid-diagram {
+          border-color: var(
+            --marked-down-mermaid-border-color,
+            var(--md-sys-color-outline-variant, rgba(255, 255, 255, 0.14))
+          );
+          background-color: var(
+            --marked-down-mermaid-background-color,
+            var(--md-sys-color-surface-container-low, rgba(255, 255, 255, 0.03))
+          );
+        }
+
+        .mermaid-error {
+          color: var(--marked-down-error-color, var(--md-sys-color-error, #fca5a5));
         }
       }
 
@@ -355,10 +466,33 @@ export class MarkedDown extends LitElement {
     this.content = ''
     this.fetching = false
     this.error = null
+    this._renderId = 0
+    this._hasMermaid = false
+    this._colorSchemeQuery = null
+    this._onColorSchemeChange = () => {
+      if (this._hasMermaid) {
+        this.renderMarkdown()
+      }
+    }
   }
 
-  async connectedCallback() {
+  connectedCallback() {
     super.connectedCallback()
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      this._colorSchemeQuery = window.matchMedia('(prefers-color-scheme: dark)')
+      this._colorSchemeQuery.addEventListener('change', this._onColorSchemeChange)
+    }
+    if (this._hasMermaid && this.hasUpdated) {
+      this.renderMarkdown()
+    }
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback()
+    if (this._colorSchemeQuery) {
+      this._colorSchemeQuery.removeEventListener('change', this._onColorSchemeChange)
+      this._colorSchemeQuery = null
+    }
   }
 
   render() {
@@ -376,14 +510,7 @@ export class MarkedDown extends LitElement {
     `
   }
 
-  escapeHtml = (unsafe) => {
-    return unsafe
-      .replaceAll('&', '&amp;')
-      .replaceAll('<', '&lt;')
-      .replaceAll('>', '&gt;')
-      .replaceAll('"', '&quot;')
-      .replaceAll("'", '&#039;')
-  }
+  escapeHtml = (unsafe) => escapeHtml(unsafe)
 
   firstUpdated() {
     super.firstUpdated()
@@ -401,6 +528,8 @@ export class MarkedDown extends LitElement {
     const contentEl = this.renderRoot.querySelector('#content')
     const content2El = this.renderRoot.querySelector('#content2')
     if (!contentEl || !content2El) return
+
+    const renderId = ++this._renderId
 
     let allText = ''
     if (this.content) {
@@ -428,6 +557,44 @@ export class MarkedDown extends LitElement {
     content2El.style.display = 'none'
     contentEl.innerHTML = ''
     contentEl.append(d)
+
+    const mermaidCodes = Array.from(d.querySelectorAll('pre > code')).filter((codeEl) =>
+      Array.from(codeEl.classList).some((cls) => cls.toLowerCase() === 'language-mermaid'),
+    )
+    this._hasMermaid = mermaidCodes.length > 0
+    if (this._hasMermaid) {
+      this.renderMermaidBlocks(mermaidCodes, renderId)
+    }
+  }
+
+  async renderMermaidBlocks(codeElements, renderId) {
+    const theme = isDarkMode() ? 'dark' : 'default'
+    for (const codeEl of codeElements) {
+      if (renderId !== this._renderId || !this.isConnected) return
+      const preEl = codeEl.parentElement
+      if (!preEl || !preEl.isConnected) continue
+      const source = (codeEl.textContent || '').trim()
+      if (!source) continue
+      try {
+        const safeSvg = await renderMermaidSvg(source, theme)
+        if (renderId !== this._renderId || !this.isConnected || !preEl.isConnected) return
+        const wrapper = document.createElement('div')
+        wrapper.className = 'mermaid-diagram'
+        wrapper.setAttribute('part', 'mermaid')
+        wrapper.setAttribute('role', 'figure')
+        wrapper.setAttribute('aria-label', 'Mermaid diagram')
+        wrapper.innerHTML = safeSvg
+        preEl.replaceWith(wrapper)
+      } catch (err) {
+        if (renderId !== this._renderId || !this.isConnected || !preEl.isConnected) return
+        console.warn('marked-down: failed to render mermaid diagram', err)
+        const errEl = document.createElement('div')
+        errEl.className = 'mermaid-error'
+        errEl.setAttribute('role', 'status')
+        errEl.textContent = 'Could not render Mermaid diagram.'
+        preEl.after(errEl)
+      }
+    }
   }
 }
 
