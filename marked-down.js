@@ -482,6 +482,9 @@ export class MarkedDown extends LitElement {
       this._colorSchemeQuery = window.matchMedia('(prefers-color-scheme: dark)')
       this._colorSchemeQuery.addEventListener('change', this._onColorSchemeChange)
     }
+    if (this._hasMermaid && this.hasUpdated) {
+      this.renderMarkdown()
+    }
   }
 
   disconnectedCallback() {
