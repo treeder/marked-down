@@ -559,7 +559,7 @@ export class MarkedDown extends LitElement {
     contentEl.append(d)
 
     const mermaidCodes = Array.from(d.querySelectorAll('pre > code')).filter((codeEl) =>
-      /\blanguage-mermaid\b/i.test(codeEl.className || ''),
+      Array.from(codeEl.classList).some((cls) => cls.toLowerCase() === 'language-mermaid'),
     )
     this._hasMermaid = mermaidCodes.length > 0
     if (this._hasMermaid) {
