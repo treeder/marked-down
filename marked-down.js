@@ -1,6 +1,6 @@
 import { html, css, LitElement } from 'lit'
 
-import { marked } from "https://cdn.jsdelivr.net/npm/marked@18/lib/marked.esm.js"
+import { Marked, marked } from "https://cdn.jsdelivr.net/npm/marked@18/lib/marked.esm.js"
 import { markedHighlight } from "https://cdn.jsdelivr.net/npm/marked-highlight@2/src/index.js"
 import hljs from 'https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11/build/es/highlight.min.js'
 import purify from 'https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.es.js'
@@ -18,9 +18,7 @@ export function slugifyHeading(text = '') {
   return (
     String(text)
       .toLowerCase()
-      .replace(/<[^>]+>/g, '')
       .replace(/`+/g, '')
-      .replace(/&[a-z0-9#]+;/gi, '')
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '') || 'section'
   )
@@ -35,12 +33,37 @@ function escapeHtml(unsafe) {
     .replaceAll("'", '&#039;')
 }
 
-function isDarkMode() {
-  if (typeof document !== 'undefined') {
-    const explicitTheme = document.documentElement?.getAttribute('data-theme')
-    if (explicitTheme === 'dark') return true
-    if (explicitTheme === 'light') return false
+const markedInstance = new Marked(
+  {
+    // https://marked.js.org/using_advanced
+    gfm: true,
+  },
+  markedHighlight({
+    highlight: function (code, lang) {
+      const normalizedLang = (lang || '').trim().split(/\s+/)[0].toLowerCase()
+      if (normalizedLang === 'mermaid') {
+        return escapeHtml(code)
+      }
+      const language = hljs.getLanguage(lang) ? lang : 'plaintext'
+      return hljs.highlight(code, { language: language }).value
+    },
+    langPrefix: 'hljs language-',
+  }),
+)
+
+function getExplicitTheme() {
+  if (typeof document === 'undefined') return null
+  const explicitTheme = document.documentElement?.getAttribute('data-theme')
+  if (explicitTheme === 'dark' || explicitTheme === 'light') {
+    return explicitTheme
   }
+  return null
+}
+
+function isDarkMode() {
+  const explicitTheme = getExplicitTheme()
+  if (explicitTheme === 'dark') return true
+  if (explicitTheme === 'light') return false
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
     ? window.matchMedia('(prefers-color-scheme: dark)').matches
     : false
@@ -95,24 +118,6 @@ function renderMermaidSvg(source, theme) {
 
 export class MarkedDown extends LitElement {
 
-  static {
-    marked.use({ // https://marked.js.org/using_advanced
-      gfm: true,
-    })
-    marked.use(markedHighlight({
-      highlight: function (code, lang) {
-        const normalizedLang = (lang || '').trim().split(/\s+/)[0].toLowerCase()
-        if (normalizedLang === 'mermaid') {
-          return escapeHtml(code)
-        }
-        const language = hljs.getLanguage(lang) ? lang : 'plaintext'
-        return hljs.highlight(code, { language: language }).value
-      },
-      langPrefix: 'hljs language-',
-    }))
-
-  }
-
   static styles = [
     css`
       :host {
@@ -123,11 +128,24 @@ export class MarkedDown extends LitElement {
         overflow-wrap: anywhere;
       }
 
-      #content > div > :first-child {
+      [data-marked-down-content] {
+        --_md-heading-color: #0f172a;
+        --_md-inline-code-bg: #f1f5f9;
+        --_md-inline-code-color: #0f172a;
+        --_md-blockquote-border: #cbd5e1;
+        --_md-blockquote-bg: #f8fafc;
+        --_md-blockquote-color: #475569;
+        --_md-border-color: #e2e8f0;
+        --_md-th-bg: #f8fafc;
+        --_md-mermaid-bg: var(--md-sys-color-surface-container-lowest, #ffffff);
+        --_md-error-color: #b91c1c;
+      }
+
+      [data-marked-down-content] > div > :first-child {
         margin-top: 0;
       }
 
-      #content > div > :last-child {
+      [data-marked-down-content] > div > :last-child {
         margin-bottom: 0;
       }
 
@@ -137,7 +155,7 @@ export class MarkedDown extends LitElement {
       h4,
       h5,
       h6 {
-        color: var(--marked-down-heading-color, var(--md-sys-color-on-surface, #0f172a));
+        color: var(--marked-down-heading-color, var(--md-sys-color-on-surface, var(--_md-heading-color)));
         font-weight: 700;
         line-height: 1.35;
         letter-spacing: -0.01em;
@@ -217,9 +235,9 @@ export class MarkedDown extends LitElement {
       blockquote {
         margin: 0.875em 0;
         padding: 8px 14px;
-        border-left: 3px solid var(--md-sys-color-outline-variant, #cbd5e1);
-        background-color: var(--marked-down-blockquote-background-color, #f8fafc);
-        color: var(--md-sys-color-on-surface-variant, #475569);
+        border-left: 3px solid var(--md-sys-color-outline-variant, var(--_md-blockquote-border));
+        background-color: var(--marked-down-blockquote-background-color, var(--_md-blockquote-bg));
+        color: var(--md-sys-color-on-surface-variant, var(--_md-blockquote-color));
         border-radius: 0 6px 6px 0;
       }
 
@@ -233,7 +251,7 @@ export class MarkedDown extends LitElement {
 
       hr {
         border: 0;
-        border-top: 1px solid var(--md-sys-color-outline-variant, #e2e8f0);
+        border-top: 1px solid var(--md-sys-color-outline-variant, var(--_md-border-color));
         margin: 1.25em 0;
       }
 
@@ -246,20 +264,20 @@ export class MarkedDown extends LitElement {
 
       th,
       td {
-        border: 1px solid var(--md-sys-color-outline-variant, #e2e8f0);
+        border: 1px solid var(--md-sys-color-outline-variant, var(--_md-border-color));
         padding: 8px 12px;
         text-align: left;
       }
 
       th {
-        background-color: var(--md-sys-color-surface-container-low, #f8fafc);
+        background-color: var(--md-sys-color-surface-container-low, var(--_md-th-bg));
         font-weight: 600;
       }
 
       img {
         max-width: 100%;
         height: auto;
-        border: 1px solid var(--md-sys-color-outline-variant, #e2e8f0);
+        border: 1px solid var(--md-sys-color-outline-variant, var(--_md-border-color));
         border-radius: 8px;
         display: block;
         margin: 0.875em auto;
@@ -272,8 +290,8 @@ export class MarkedDown extends LitElement {
       }
 
       :not(pre) > code {
-        background-color: var(--marked-down-inline-code-background-color, #f1f5f9);
-        color: var(--marked-down-inline-code-color, #0f172a);
+        background-color: var(--marked-down-inline-code-background-color, var(--_md-inline-code-bg));
+        color: var(--marked-down-inline-code-color, var(--_md-inline-code-color));
         padding: 2px 6px;
         border-radius: 6px;
         font-size: 0.875em;
@@ -303,12 +321,9 @@ export class MarkedDown extends LitElement {
       .mermaid-diagram {
         margin: 0.875em 0;
         padding: 12px;
-        border: 1px solid var(--marked-down-mermaid-border-color, var(--md-sys-color-outline-variant, #e2e8f0));
+        border: 1px solid var(--marked-down-mermaid-border-color, var(--md-sys-color-outline-variant, var(--_md-border-color)));
         border-radius: 8px;
-        background-color: var(
-          --marked-down-mermaid-background-color,
-          var(--md-sys-color-surface-container-lowest, #ffffff)
-        );
+        background-color: var(--marked-down-mermaid-background-color, var(--_md-mermaid-bg));
         overflow-x: auto;
         text-align: center;
       }
@@ -323,61 +338,35 @@ export class MarkedDown extends LitElement {
       .mermaid-error {
         margin: -0.5em 0 0.875em 0;
         font-size: 0.8em;
-        color: var(--marked-down-error-color, var(--md-sys-color-error, #b91c1c));
+        color: var(--marked-down-error-color, var(--md-sys-color-error, var(--_md-error-color)));
       }
 
       @media (prefers-color-scheme: dark) {
-        h1,
-        h2,
-        h3,
-        h4,
-        h5,
-        h6 {
-          color: var(--marked-down-heading-color, var(--md-sys-color-on-surface, #f8fafc));
+        [data-marked-down-content]:not([data-theme='light']) {
+          --_md-heading-color: #f8fafc;
+          --_md-inline-code-bg: rgba(255, 255, 255, 0.12);
+          --_md-inline-code-color: #e2e8f0;
+          --_md-blockquote-border: #475569;
+          --_md-blockquote-bg: rgba(255, 255, 255, 0.05);
+          --_md-blockquote-color: #94a3b8;
+          --_md-border-color: rgba(255, 255, 255, 0.14);
+          --_md-th-bg: rgba(255, 255, 255, 0.05);
+          --_md-mermaid-bg: var(--md-sys-color-surface-container-low, rgba(255, 255, 255, 0.03));
+          --_md-error-color: #fca5a5;
         }
+      }
 
-        :not(pre) > code {
-          background-color: var(--marked-down-inline-code-background-color, rgba(255, 255, 255, 0.12));
-          color: var(--marked-down-inline-code-color, #e2e8f0);
-        }
-
-        blockquote {
-          border-left-color: var(--md-sys-color-outline-variant, #475569);
-          background-color: var(--marked-down-blockquote-background-color, rgba(255, 255, 255, 0.05));
-          color: var(--md-sys-color-on-surface-variant, #94a3b8);
-        }
-
-        hr {
-          border-top-color: var(--md-sys-color-outline-variant, rgba(255, 255, 255, 0.14));
-        }
-
-        th,
-        td {
-          border-color: var(--md-sys-color-outline-variant, rgba(255, 255, 255, 0.14));
-        }
-
-        th {
-          background-color: var(--md-sys-color-surface-container-low, rgba(255, 255, 255, 0.05));
-        }
-
-        img {
-          border-color: var(--md-sys-color-outline-variant, rgba(255, 255, 255, 0.14));
-        }
-
-        .mermaid-diagram {
-          border-color: var(
-            --marked-down-mermaid-border-color,
-            var(--md-sys-color-outline-variant, rgba(255, 255, 255, 0.14))
-          );
-          background-color: var(
-            --marked-down-mermaid-background-color,
-            var(--md-sys-color-surface-container-low, rgba(255, 255, 255, 0.03))
-          );
-        }
-
-        .mermaid-error {
-          color: var(--marked-down-error-color, var(--md-sys-color-error, #fca5a5));
-        }
+      [data-marked-down-content][data-theme='dark'] {
+        --_md-heading-color: #f8fafc;
+        --_md-inline-code-bg: rgba(255, 255, 255, 0.12);
+        --_md-inline-code-color: #e2e8f0;
+        --_md-blockquote-border: #475569;
+        --_md-blockquote-bg: rgba(255, 255, 255, 0.05);
+        --_md-blockquote-color: #94a3b8;
+        --_md-border-color: rgba(255, 255, 255, 0.14);
+        --_md-th-bg: rgba(255, 255, 255, 0.05);
+        --_md-mermaid-bg: var(--md-sys-color-surface-container-low, rgba(255, 255, 255, 0.03));
+        --_md-error-color: #fca5a5;
       }
 
       /* This is the CSS directly from highlight.js
@@ -490,10 +479,17 @@ export class MarkedDown extends LitElement {
     this._renderId = 0
     this._hasMermaid = false
     this._hasRenderedOnce = false
+    this._hasExplicitContent = false
     this._headings = []
     this._initialLightText = ''
     this._colorSchemeQuery = null
-    this._onColorSchemeChange = () => {
+    this._themeObserver = null
+    this._lastDarkMode = null
+    this._onThemeChange = () => {
+      this._syncThemeAttribute()
+      const dark = isDarkMode()
+      if (dark === this._lastDarkMode) return
+      this._lastDarkMode = dark
       if (this._hasMermaid) {
         this.renderMarkdown()
       }
@@ -508,29 +504,55 @@ export class MarkedDown extends LitElement {
   }
 
   connectedCallback() {
-    if (this.hasAttribute('light-dom') && !this.content && !this._initialLightText && !this.hasUpdated) {
-      const raw = (this.textContent || '').trim()
-      if (raw) {
-        this._initialLightText = raw
-        this.textContent = ''
-      }
-    }
     super.connectedCallback()
+    this._lastDarkMode = isDarkMode()
     if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
       this._colorSchemeQuery = window.matchMedia('(prefers-color-scheme: dark)')
-      this._colorSchemeQuery.addEventListener('change', this._onColorSchemeChange)
+      this._colorSchemeQuery.addEventListener('change', this._onThemeChange)
     }
-    if (this._hasMermaid && this.hasUpdated) {
-      this.renderMarkdown()
+    if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined' && document.documentElement) {
+      this._themeObserver = new MutationObserver(this._onThemeChange)
+      this._themeObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['data-theme'],
+      })
+    }
+    if (this.hasUpdated) {
+      this._syncThemeAttribute()
+      if (this._hasMermaid) {
+        this.renderMarkdown()
+      }
     }
   }
 
   disconnectedCallback() {
     super.disconnectedCallback()
     if (this._colorSchemeQuery) {
-      this._colorSchemeQuery.removeEventListener('change', this._onColorSchemeChange)
+      this._colorSchemeQuery.removeEventListener('change', this._onThemeChange)
       this._colorSchemeQuery = null
     }
+    if (this._themeObserver) {
+      this._themeObserver.disconnect()
+      this._themeObserver = null
+    }
+  }
+
+  update(changedProperties) {
+    if ((changedProperties.has('content') && this.content) || this.hasAttribute('content')) {
+      this._hasExplicitContent = true
+    }
+    if (!this.hasUpdated && !this.shadowRoot) {
+      if (!this.content && !this._hasExplicitContent && !this._initialLightText) {
+        const raw = (this.textContent || '').trim()
+        if (raw) {
+          this._initialLightText = raw
+        }
+      }
+      if (this.childNodes.length > 0) {
+        this.textContent = ''
+      }
+    }
+    super.update(changedProperties)
   }
 
   render() {
@@ -541,11 +563,11 @@ export class MarkedDown extends LitElement {
       return html`<md-circular-progress indeterminate></md-circular-progress>`
     }
     if (!this.shadowRoot) {
-      return html`<div id="content"></div>`
+      return html`<div data-marked-down-content></div>`
     }
     return html`
-      <div id="content"></div>
-      <div id="content2">
+      <div data-marked-down-content></div>
+      <div data-marked-down-slot>
         <slot @slotchange=${() => this.renderMarkdown()}></slot>
       </div>
     `
@@ -554,11 +576,34 @@ export class MarkedDown extends LitElement {
   escapeHtml = (unsafe) => escapeHtml(unsafe)
 
   getHeadings() {
-    return this._headings
+    return [...this._headings]
+  }
+
+  _getContentEl() {
+    if (!this.renderRoot) return null
+    return Array.from(this.renderRoot.children).find((el) => el.hasAttribute('data-marked-down-content')) || null
+  }
+
+  _getSlotContainerEl() {
+    if (!this.renderRoot) return null
+    return Array.from(this.renderRoot.children).find((el) => el.hasAttribute('data-marked-down-slot')) || null
+  }
+
+  _syncThemeAttribute() {
+    if (!this.shadowRoot) return
+    const contentEl = this._getContentEl()
+    if (!contentEl) return
+    const explicitTheme = getExplicitTheme()
+    if (explicitTheme) {
+      contentEl.setAttribute('data-theme', explicitTheme)
+    } else {
+      contentEl.removeAttribute('data-theme')
+    }
   }
 
   firstUpdated() {
     super.firstUpdated()
+    this._syncThemeAttribute()
     this.renderMarkdown()
   }
 
@@ -568,21 +613,30 @@ export class MarkedDown extends LitElement {
       this._hasRenderedOnce = true
       return
     }
-    if (changedProperties.has('content') || changedProperties.has('transform')) {
+    if (
+      changedProperties.has('content') ||
+      changedProperties.has('transform') ||
+      changedProperties.has('fetching') ||
+      changedProperties.has('error')
+    ) {
+      this._syncThemeAttribute()
       this.renderMarkdown()
     }
   }
 
   renderMarkdown() {
-    const contentEl = this.renderRoot.querySelector('#content')
-    const content2El = this.renderRoot.querySelector('#content2')
-    if (!contentEl) return
-
+    const contentEl = this._getContentEl()
+    const content2El = this._getSlotContainerEl()
     const renderId = ++this._renderId
+    if (!contentEl) {
+      this._headings = []
+      this._hasMermaid = false
+      return
+    }
 
     let allText = ''
-    if (this.content) {
-      allText = this.content
+    if (this.content || this._hasExplicitContent) {
+      allText = this.content || ''
     } else if (!this.shadowRoot) {
       allText = this._initialLightText
     } else {
@@ -601,26 +655,50 @@ export class MarkedDown extends LitElement {
     }
 
     allText = allText.trim()
-    let m = marked.parse(allText)
+    let m = markedInstance.parse(allText)
     m = purify.sanitize(m)
     let d = document.createElement('div')
     d.innerHTML = m
 
     // Assign stable, deduplicated slug IDs to all headings for deep links and outlines
-    const usedIds = new Map()
+    const usedIds = new Set()
+    for (const elWithId of d.querySelectorAll('[id]')) {
+      if (elWithId.id) {
+        usedIds.add(elWithId.id)
+      }
+    }
     const headings = []
     for (const el of d.querySelectorAll('h1, h2, h3, h4, h5, h6')) {
       const level = Number(el.tagName.slice(1))
       const text = (el.textContent || '').trim()
       if (!el.id) {
         const base = slugifyHeading(text)
-        const count = usedIds.get(base) || 0
-        usedIds.set(base, count + 1)
-        el.id = count === 0 ? base : `${base}-${count + 1}`
+        let candidate = base
+        let suffix = 2
+        while (usedIds.has(candidate)) {
+          candidate = `${base}-${suffix++}`
+        }
+        el.id = candidate
+        usedIds.add(candidate)
       }
       headings.push({ id: el.id, level, text, element: el })
     }
     this._headings = headings
+
+    // Extract Mermaid code blocks before transform hooks so code-block decorators do not wrap or break them
+    const mermaidEntries = []
+    for (const codeEl of d.querySelectorAll('pre > code')) {
+      const isMermaid = Array.from(codeEl.classList).some((cls) => cls.toLowerCase() === 'language-mermaid')
+      if (!isMermaid) continue
+      const preEl = codeEl.parentElement
+      const source = (codeEl.textContent || '').trim()
+      if (!preEl || !source) continue
+      const placeholder = document.createElement('div')
+      placeholder.setAttribute('data-mermaid-pending', '')
+      placeholder.hidden = true
+      preEl.replaceWith(placeholder)
+      mermaidEntries.push({ placeholder, preEl, source })
+    }
 
     if (content2El) {
       content2El.style.display = 'none'
@@ -629,52 +707,53 @@ export class MarkedDown extends LitElement {
     contentEl.append(d)
 
     if (typeof this.transform === 'function') {
-      this.transform(d, { headings, marked, purify, hljs })
+      try {
+        this.transform(d, { headings: [...headings], marked, purify, hljs })
+      } catch (err) {
+        console.error('marked-down: transform failed', err)
+      }
     }
 
     this.dispatchEvent(
       new CustomEvent('rendered', {
-        detail: { root: d, headings },
+        detail: { root: d, headings: [...headings] },
         bubbles: true,
         composed: true,
       }),
     )
 
-    const mermaidCodes = Array.from(d.querySelectorAll('pre > code')).filter((codeEl) =>
-      Array.from(codeEl.classList).some((cls) => cls.toLowerCase() === 'language-mermaid'),
-    )
-    this._hasMermaid = mermaidCodes.length > 0
+    this._lastDarkMode = isDarkMode()
+    this._hasMermaid = mermaidEntries.length > 0
     if (this._hasMermaid) {
-      this.renderMermaidBlocks(mermaidCodes, renderId)
+      this.renderMermaidBlocks(mermaidEntries, renderId)
     }
   }
 
-  async renderMermaidBlocks(codeElements, renderId) {
+  async renderMermaidBlocks(entries, renderId) {
     const theme = isDarkMode() ? 'dark' : 'default'
-    for (const codeEl of codeElements) {
+    for (const { placeholder, preEl, source } of entries) {
       if (renderId !== this._renderId || !this.isConnected) return
-      const preEl = codeEl.parentElement
-      if (!preEl || !preEl.isConnected) continue
-      const source = (codeEl.textContent || '').trim()
-      if (!source) continue
+      if (!placeholder.isConnected) continue
       try {
         const safeSvg = await renderMermaidSvg(source, theme)
-        if (renderId !== this._renderId || !this.isConnected || !preEl.isConnected) return
-        const wrapper = document.createElement('div')
-        wrapper.className = 'mermaid-diagram'
-        wrapper.setAttribute('part', 'mermaid')
-        wrapper.setAttribute('role', 'figure')
-        wrapper.setAttribute('aria-label', 'Mermaid diagram')
-        wrapper.innerHTML = safeSvg
-        preEl.replaceWith(wrapper)
+        if (renderId !== this._renderId || !this.isConnected) return
+        if (!placeholder.isConnected) continue
+        placeholder.hidden = false
+        placeholder.removeAttribute('data-mermaid-pending')
+        placeholder.classList.add('mermaid-diagram')
+        placeholder.setAttribute('part', 'mermaid')
+        placeholder.setAttribute('role', 'figure')
+        placeholder.setAttribute('aria-label', 'Mermaid diagram')
+        placeholder.innerHTML = safeSvg
       } catch (err) {
-        if (renderId !== this._renderId || !this.isConnected || !preEl.isConnected) return
+        if (renderId !== this._renderId || !this.isConnected) return
+        if (!placeholder.isConnected) continue
         console.warn('marked-down: failed to render mermaid diagram', err)
         const errEl = document.createElement('div')
         errEl.className = 'mermaid-error'
         errEl.setAttribute('role', 'status')
         errEl.textContent = 'Could not render Mermaid diagram.'
-        preEl.after(errEl)
+        placeholder.replaceWith(preEl, errEl)
       }
     }
   }
