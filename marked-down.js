@@ -538,8 +538,11 @@ export class MarkedDown extends LitElement {
   }
 
   update(changedProperties) {
+    if ((changedProperties.has('content') && this.content) || this.hasAttribute('content')) {
+      this._hasExplicitContent = true
+    }
     if (!this.hasUpdated && !this.shadowRoot) {
-      if (!this.content && !this._initialLightText) {
+      if (!this.content && !this._hasExplicitContent && !this._initialLightText) {
         const raw = (this.textContent || '').trim()
         if (raw) {
           this._initialLightText = raw
@@ -606,9 +609,6 @@ export class MarkedDown extends LitElement {
 
   updated(changedProperties) {
     super.updated(changedProperties)
-    if (changedProperties.has('content') && (this.content || this.hasAttribute('content'))) {
-      this._hasExplicitContent = true
-    }
     if (!this._hasRenderedOnce) {
       this._hasRenderedOnce = true
       return
@@ -740,7 +740,7 @@ export class MarkedDown extends LitElement {
         if (!placeholder.isConnected) continue
         placeholder.hidden = false
         placeholder.removeAttribute('data-mermaid-pending')
-        placeholder.className = 'mermaid-diagram'
+        placeholder.classList.add('mermaid-diagram')
         placeholder.setAttribute('part', 'mermaid')
         placeholder.setAttribute('role', 'figure')
         placeholder.setAttribute('aria-label', 'Mermaid diagram')
