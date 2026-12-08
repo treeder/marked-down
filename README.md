@@ -80,7 +80,7 @@ The rest is the same.
 
 ### Mermaid Diagrams
 
-Fenced `mermaid` code blocks are automatically rendered as SVG diagrams (Mermaid is lazy-loaded only when a diagram is present and follows `prefers-color-scheme`):
+Fenced `mermaid` code blocks are automatically rendered as SVG diagrams (Mermaid is lazy-loaded only when a diagram is present and follows `<html data-theme="dark|light">` or `prefers-color-scheme`):
 
 ````html
 <marked-down>
@@ -97,7 +97,8 @@ For XSS hardening against untrusted Markdown, Mermaid runs with `securityLevel: 
 
 ### Heading IDs, Light DOM, & Post-Render Hooks
 
-- **Heading IDs & Outline**: Every rendered `<h1>`–`<h6>` automatically receives a deduplicated slug `id`. Call `el.getHeadings()` to retrieve `[{ id, level, text, element }]`.
-- **`light-dom` Attribute**: Add `light-dom` (`<marked-down light-dom .content=${md}>`) to render into light DOM instead of Shadow DOM so a host component's own stylesheets and event delegation apply directly.
-- **`transform` Property & `rendered` Event**: Set `.transform = (rootEl, { headings, marked, purify, hljs }) => { ... }` to enhance the sanitized DOM (for example, adding Copy buttons or live component previews around code blocks) or listen for the `rendered` custom event (`e.detail.root`, `e.detail.headings`).
-- **Named Exports**: `marked-down.js` also exports `{ MarkedDown, marked, purify, hljs, slugifyHeading }`.
+- **Heading IDs & Outline**: Every rendered `<h1>`–`<h6>` automatically receives a deduplicated slug `id` (respecting any explicit IDs). Call `el.getHeadings()` to retrieve a copy of `[{ id, level, text, element }]`.
+- **`light-dom` Attribute**: Add `light-dom` (`<marked-down light-dom .content=${md}>`) before connecting the element to render into light DOM instead of Shadow DOM so a host component's own stylesheets and event delegation apply directly. Note that Lit's built-in `static styles` (including Highlight.js `.hljs-*` colors and `.mermaid-diagram` styles) are only applied in Shadow DOM mode, so provide your own styles when using `light-dom`.
+- **`transform` Property & `rendered` Event**: Set `.transform = (rootEl, { headings, marked, purify, hljs }) => { ... }` to enhance the sanitized DOM (for example, adding Copy buttons or live component previews around code blocks) or listen for the `rendered` custom event (`e.detail.root`, `e.detail.headings`). Mermaid code blocks are extracted before `transform` runs so code-block decorators do not wrap them; `rendered` fires synchronously after Markdown rendering and `transform`, before async Mermaid SVGs finish rendering.
+- **Theme Override**: Setting `data-theme="dark"` or `data-theme="light"` on `<html>` overrides `prefers-color-scheme` for both Shadow DOM styles and Mermaid diagrams (reactively via `MutationObserver`).
+- **Named Exports**: `marked-down.js` also exports `{ MarkedDown, marked, purify, hljs, slugifyHeading }`. `<marked-down>` uses an isolated internal `Marked` instance, while `purify` and `hljs` are shared singletons.
