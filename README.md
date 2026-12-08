@@ -94,3 +94,10 @@ flowchart LR
 Style rendered diagram containers across the Shadow DOM boundary using `marked-down::part(mermaid)` or the `--marked-down-mermaid-background-color`, `--marked-down-mermaid-border-color`, and `--marked-down-error-color` CSS custom properties.
 
 For XSS hardening against untrusted Markdown, Mermaid runs with `securityLevel: 'strict'` and `htmlLabels: false`, and rendered SVGs are sanitized with DOMPurify with `<foreignObject>` stripped. Diagram types that rely on `<foreignObject>` for node labels (such as `mindmap` or `timeline`) may therefore render without labels.
+
+### Heading IDs, Light DOM, & Post-Render Hooks
+
+- **Heading IDs & Outline**: Every rendered `<h1>`–`<h6>` automatically receives a deduplicated slug `id`. Call `el.getHeadings()` to retrieve `[{ id, level, text, element }]`.
+- **`light-dom` Attribute**: Add `light-dom` (`<marked-down light-dom .content=${md}>`) to render into light DOM instead of Shadow DOM so a host component's own stylesheets and event delegation apply directly.
+- **`transform` Property & `rendered` Event**: Set `.transform = (rootEl, { headings, marked, purify, hljs }) => { ... }` to enhance the sanitized DOM (for example, adding Copy buttons or live component previews around code blocks) or listen for the `rendered` custom event (`e.detail.root`, `e.detail.headings`).
+- **Named Exports**: `marked-down.js` also exports `{ MarkedDown, marked, purify, hljs, slugifyHeading }`.

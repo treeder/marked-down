@@ -12,6 +12,20 @@ let mermaidRenderQueue = Promise.resolve()
 let mermaidRenderCounter = 0
 let mermaidInitializedTheme = null
 
+export { marked, purify, hljs }
+
+export function slugifyHeading(text = '') {
+  return (
+    String(text)
+      .toLowerCase()
+      .replace(/<[^>]+>/g, '')
+      .replace(/`+/g, '')
+      .replace(/&[a-z0-9#]+;/gi, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'section'
+  )
+}
+
 function escapeHtml(unsafe) {
   return String(unsafe)
     .replaceAll('&', '&amp;')
@@ -22,6 +36,11 @@ function escapeHtml(unsafe) {
 }
 
 function isDarkMode() {
+  if (typeof document !== 'undefined') {
+    const explicitTheme = document.documentElement?.getAttribute('data-theme')
+    if (explicitTheme === 'dark') return true
+    if (explicitTheme === 'light') return false
+  }
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
     ? window.matchMedia('(prefers-color-scheme: dark)').matches
     : false
@@ -456,6 +475,7 @@ export class MarkedDown extends LitElement {
 
   static properties = {
     content: { type: String },
+    transform: { attribute: false },
 
     fetching: { type: Boolean },
     error: { type: Object },
@@ -464,10 +484,14 @@ export class MarkedDown extends LitElement {
   constructor() {
     super()
     this.content = ''
+    this.transform = null
     this.fetching = false
     this.error = null
     this._renderId = 0
     this._hasMermaid = false
+    this._hasRenderedOnce = false
+    this._headings = []
+    this._initialLightText = ''
     this._colorSchemeQuery = null
     this._onColorSchemeChange = () => {
       if (this._hasMermaid) {
@@ -476,7 +500,21 @@ export class MarkedDown extends LitElement {
     }
   }
 
+  createRenderRoot() {
+    if (this.hasAttribute('light-dom')) {
+      return this
+    }
+    return super.createRenderRoot()
+  }
+
   connectedCallback() {
+    if (this.hasAttribute('light-dom') && !this.content && !this._initialLightText && !this.hasUpdated) {
+      const raw = (this.textContent || '').trim()
+      if (raw) {
+        this._initialLightText = raw
+        this.textContent = ''
+      }
+    }
     super.connectedCallback()
     if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
       this._colorSchemeQuery = window.matchMedia('(prefers-color-scheme: dark)')
@@ -502,6 +540,9 @@ export class MarkedDown extends LitElement {
     if (this.fetching) {
       return html`<md-circular-progress indeterminate></md-circular-progress>`
     }
+    if (!this.shadowRoot) {
+      return html`<div id="content"></div>`
+    }
     return html`
       <div id="content"></div>
       <div id="content2">
@@ -512,6 +553,10 @@ export class MarkedDown extends LitElement {
 
   escapeHtml = (unsafe) => escapeHtml(unsafe)
 
+  getHeadings() {
+    return this._headings
+  }
+
   firstUpdated() {
     super.firstUpdated()
     this.renderMarkdown()
@@ -519,7 +564,11 @@ export class MarkedDown extends LitElement {
 
   updated(changedProperties) {
     super.updated(changedProperties)
-    if (changedProperties.has('content')) {
+    if (!this._hasRenderedOnce) {
+      this._hasRenderedOnce = true
+      return
+    }
+    if (changedProperties.has('content') || changedProperties.has('transform')) {
       this.renderMarkdown()
     }
   }
@@ -527,13 +576,15 @@ export class MarkedDown extends LitElement {
   renderMarkdown() {
     const contentEl = this.renderRoot.querySelector('#content')
     const content2El = this.renderRoot.querySelector('#content2')
-    if (!contentEl || !content2El) return
+    if (!contentEl) return
 
     const renderId = ++this._renderId
 
     let allText = ''
     if (this.content) {
       allText = this.content
+    } else if (!this.shadowRoot) {
+      allText = this._initialLightText
     } else {
       let body = this.shadowRoot.querySelector('slot')
       if (body) {
@@ -554,9 +605,40 @@ export class MarkedDown extends LitElement {
     m = purify.sanitize(m)
     let d = document.createElement('div')
     d.innerHTML = m
-    content2El.style.display = 'none'
+
+    // Assign stable, deduplicated slug IDs to all headings for deep links and outlines
+    const usedIds = new Map()
+    const headings = []
+    for (const el of d.querySelectorAll('h1, h2, h3, h4, h5, h6')) {
+      const level = Number(el.tagName.slice(1))
+      const text = (el.textContent || '').trim()
+      if (!el.id) {
+        const base = slugifyHeading(text)
+        const count = usedIds.get(base) || 0
+        usedIds.set(base, count + 1)
+        el.id = count === 0 ? base : `${base}-${count + 1}`
+      }
+      headings.push({ id: el.id, level, text, element: el })
+    }
+    this._headings = headings
+
+    if (content2El) {
+      content2El.style.display = 'none'
+    }
     contentEl.innerHTML = ''
     contentEl.append(d)
+
+    if (typeof this.transform === 'function') {
+      this.transform(d, { headings, marked, purify, hljs })
+    }
+
+    this.dispatchEvent(
+      new CustomEvent('rendered', {
+        detail: { root: d, headings },
+        bubbles: true,
+        composed: true,
+      }),
+    )
 
     const mermaidCodes = Array.from(d.querySelectorAll('pre > code')).filter((codeEl) =>
       Array.from(codeEl.classList).some((cls) => cls.toLowerCase() === 'language-mermaid'),
@@ -598,4 +680,6 @@ export class MarkedDown extends LitElement {
   }
 }
 
-customElements.define('marked-down', MarkedDown)
+if (typeof customElements !== 'undefined' && !customElements.get('marked-down')) {
+  customElements.define('marked-down', MarkedDown)
+}
