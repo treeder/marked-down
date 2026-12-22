@@ -54,7 +54,7 @@ const markedInstance = new Marked(
 markedInstance.use({
   renderer: {
     checkbox({ checked }) {
-      return `<span class="md-task-box${checked ? ' md-task-checked' : ''}">${checked ? '✓' : ''}</span>`
+      return `<span class="md-task-box${checked ? ' md-task-checked' : ''}" role="checkbox" aria-checked="${checked ? 'true' : 'false'}" aria-disabled="true" aria-label="Task">${checked ? '✓' : ''}</span> `
     },
   },
 })
@@ -135,6 +135,15 @@ export class MarkedDown extends LitElement {
         color: var(--marked-down-color, var(--md-sys-color-on-surface, inherit));
         word-break: break-word;
         overflow-wrap: anywhere;
+        --_md-heading-margin: 1.2em 0 0.45em 0;
+        --_md-heading-font-size: initial;
+        --_md-p-margin: 0 0 0.875em 0;
+        --_md-list-margin: 0 0 0.875em 0;
+        --_md-list-padding-left: 22px;
+        --_md-nested-list-margin-top: 0.375em;
+        --_md-li-margin-bottom: 0.375em;
+        --_md-table-margin: 0.875em 0;
+        --_md-img-margin: 0.875em auto;
       }
 
       :host([inline]) {
@@ -148,6 +157,15 @@ export class MarkedDown extends LitElement {
 
       :host([compact]) {
         line-height: var(--marked-down-line-height, 1.45);
+        --_md-heading-margin: 0.45em 0 0.25em 0;
+        --_md-heading-font-size: 1em;
+        --_md-p-margin: 0 0 0.35em 0;
+        --_md-list-margin: 0.2em 0 0.35em 0;
+        --_md-list-padding-left: 18px;
+        --_md-nested-list-margin-top: 0.2em;
+        --_md-li-margin-bottom: 0.15em;
+        --_md-table-margin: 0.45em 0;
+        --_md-img-margin: 0.35em 0;
       }
 
       :host([clamp]) [data-marked-down-content] > div {
@@ -188,46 +206,32 @@ export class MarkedDown extends LitElement {
         font-weight: 700;
         line-height: 1.35;
         letter-spacing: -0.01em;
-        margin: 1.2em 0 0.45em 0;
+        margin: var(--_md-heading-margin);
       }
 
       h1 {
-        font-size: 1.5em;
+        font-size: var(--_md-heading-font-size, 1.5em);
       }
 
       h2 {
-        font-size: 1.3em;
+        font-size: var(--_md-heading-font-size, 1.3em);
       }
 
       h3 {
-        font-size: 1.125em;
+        font-size: var(--_md-heading-font-size, 1.125em);
       }
 
       h4 {
-        font-size: 1em;
+        font-size: var(--_md-heading-font-size, 1em);
       }
 
       h5,
       h6 {
-        font-size: 0.925em;
-      }
-
-      :host([compact]) h1,
-      :host([compact]) h2,
-      :host([compact]) h3,
-      :host([compact]) h4,
-      :host([compact]) h5,
-      :host([compact]) h6 {
-        margin: 0.45em 0 0.25em 0;
-        font-size: 1em;
+        font-size: var(--_md-heading-font-size, 0.925em);
       }
 
       p {
-        margin: 0 0 0.875em 0;
-      }
-
-      :host([compact]) p {
-        margin: 0 0 0.35em 0;
+        margin: var(--_md-p-margin);
       }
 
       p:last-child {
@@ -252,34 +256,25 @@ export class MarkedDown extends LitElement {
 
       ul,
       ol {
-        margin: 0 0 0.875em 0;
-        padding-left: 22px;
-      }
-
-      :host([compact]) ul,
-      :host([compact]) ol {
-        margin: 0.2em 0 0.35em 0;
-        padding-left: 18px;
+        margin: var(--_md-list-margin);
+        padding-left: var(--_md-list-padding-left);
       }
 
       ul ul,
       ul ol,
       ol ul,
       ol ol {
-        margin-top: 0.375em;
+        margin-top: var(--_md-nested-list-margin-top);
         margin-bottom: 0;
       }
 
       li {
-        margin-bottom: 0.375em;
+        margin-bottom: var(--_md-li-margin-bottom);
         padding: 0;
       }
 
-      :host([compact]) li {
-        margin-bottom: 0.15em;
-      }
-
-      li:has(> .md-task-box) {
+      li:has(> .md-task-box),
+      li:has(> p:first-child > .md-task-box) {
         list-style: none;
         margin-left: -1.1em;
       }
@@ -290,7 +285,7 @@ export class MarkedDown extends LitElement {
         justify-content: center;
         width: 14px;
         height: 14px;
-        margin-right: 6px;
+        margin-right: 3px;
         border-radius: 3px;
         border: 1.5px solid var(--md-sys-color-outline, #8492a6);
         font-size: 10px;
@@ -312,7 +307,7 @@ export class MarkedDown extends LitElement {
       }
 
       li > p {
-        margin-bottom: 0.375em;
+        margin-bottom: var(--_md-li-margin-bottom);
       }
 
       li > p:last-child {
@@ -345,14 +340,13 @@ export class MarkedDown extends LitElement {
       table {
         border-collapse: collapse;
         width: 100%;
-        margin: 0.875em 0;
+        margin: var(--_md-table-margin);
         font-size: 0.95em;
       }
 
       :host([compact]) table {
         display: block;
         overflow-x: auto;
-        margin: 0.45em 0;
       }
 
       th,
@@ -373,12 +367,11 @@ export class MarkedDown extends LitElement {
         border: 1px solid var(--md-sys-color-outline-variant, var(--_md-border-color));
         border-radius: 8px;
         display: block;
-        margin: 0.875em auto;
+        margin: var(--_md-img-margin);
       }
 
       :host([compact]) img {
         max-height: 140px;
-        margin: 0.35em 0;
       }
 
       code,
