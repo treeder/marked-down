@@ -97,6 +97,14 @@ For XSS hardening against untrusted Markdown, Mermaid runs with `securityLevel: 
 
 ### Heading IDs, Light DOM, & Post-Render Hooks
 
+- **Formatting & Link Attributes**:
+  - `breaks`: Render single line breaks as `<br>` (helpful for notes, descriptions, and comments).
+  - `inline`: Parse with `parseInline` and render inline `<span>` elements without wrapping `<p>` blocks.
+  - `compact`: Use tighter spacing and smaller headings for cards, comments, and compact lists.
+  - `clamp`: Clamp block output to `var(--marked-down-clamp-lines, 4)` lines with overflow hidden.
+  - `external-links`: Open `http://` and `https://` links in a new tab with `target="_blank" rel="noopener noreferrer"`.
+  - `no-links`: Unwrap `<a>` elements into their text/children (useful inside clickable cards or outer `<a>` wrappers).
+  - GFM task lists (`- [x]` / `- [ ]`) render as styled non-input checkbox indicators that survive sanitization cleanly.
 - **Heading IDs & Outline**: Every rendered `<h1>`–`<h6>` automatically receives a deduplicated slug `id` (respecting any explicit IDs). Call `el.getHeadings()` to retrieve a copy of `[{ id, level, text, element }]`.
 - **`light-dom` Attribute**: Add `light-dom` (`<marked-down light-dom .content=${md}>`) before connecting the element to render into light DOM instead of Shadow DOM so a host component's own stylesheets and event delegation apply directly. Note that Lit's built-in `static styles` (including Highlight.js `.hljs-*` colors and `.mermaid-diagram` styles) are only applied in Shadow DOM mode, so provide your own styles when using `light-dom`.
 - **`transform` Property & `rendered` Event**: Set `.transform = (rootEl, { headings, marked, purify, hljs }) => { ... }` to enhance the sanitized DOM (for example, adding Copy buttons or live component previews around code blocks) or listen for the `rendered` custom event (`e.detail.root`, `e.detail.headings`). Mermaid code blocks are extracted before `transform` runs so code-block decorators do not wrap them; `rendered` fires synchronously after Markdown rendering and `transform`, before async Mermaid SVGs finish rendering.

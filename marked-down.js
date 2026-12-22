@@ -51,6 +51,14 @@ const markedInstance = new Marked(
   }),
 )
 
+markedInstance.use({
+  renderer: {
+    checkbox({ checked }) {
+      return `<span class="md-task-box${checked ? ' md-task-checked' : ''}">${checked ? '✓' : ''}</span>`
+    },
+  },
+})
+
 function getExplicitTheme() {
   if (typeof document === 'undefined') return null
   const explicitTheme = document.documentElement?.getAttribute('data-theme')
@@ -122,10 +130,31 @@ export class MarkedDown extends LitElement {
     css`
       :host {
         display: block;
+        white-space: normal;
         line-height: var(--marked-down-line-height, 1.65);
         color: var(--marked-down-color, var(--md-sys-color-on-surface, inherit));
         word-break: break-word;
         overflow-wrap: anywhere;
+      }
+
+      :host([inline]) {
+        display: inline;
+        line-height: inherit;
+      }
+
+      :host([inline]) [data-marked-down-content] {
+        display: inline;
+      }
+
+      :host([compact]) {
+        line-height: var(--marked-down-line-height, 1.45);
+      }
+
+      :host([clamp]) [data-marked-down-content] > div {
+        display: -webkit-box;
+        -webkit-line-clamp: var(--marked-down-clamp-lines, 4);
+        -webkit-box-orient: vertical;
+        overflow: hidden;
       }
 
       [data-marked-down-content] {
@@ -183,8 +212,22 @@ export class MarkedDown extends LitElement {
         font-size: 0.925em;
       }
 
+      :host([compact]) h1,
+      :host([compact]) h2,
+      :host([compact]) h3,
+      :host([compact]) h4,
+      :host([compact]) h5,
+      :host([compact]) h6 {
+        margin: 0.45em 0 0.25em 0;
+        font-size: 1em;
+      }
+
       p {
         margin: 0 0 0.875em 0;
+      }
+
+      :host([compact]) p {
+        margin: 0 0 0.35em 0;
       }
 
       p:last-child {
@@ -201,10 +244,22 @@ export class MarkedDown extends LitElement {
         opacity: 0.85;
       }
 
+      a:focus-visible {
+        outline: 2px solid var(--marked-down-link-color, var(--md-sys-color-primary, #4361ee));
+        outline-offset: 2px;
+        border-radius: 3px;
+      }
+
       ul,
       ol {
         margin: 0 0 0.875em 0;
         padding-left: 22px;
+      }
+
+      :host([compact]) ul,
+      :host([compact]) ol {
+        margin: 0.2em 0 0.35em 0;
+        padding-left: 18px;
       }
 
       ul ul,
@@ -218,6 +273,38 @@ export class MarkedDown extends LitElement {
       li {
         margin-bottom: 0.375em;
         padding: 0;
+      }
+
+      :host([compact]) li {
+        margin-bottom: 0.15em;
+      }
+
+      li:has(> .md-task-box) {
+        list-style: none;
+        margin-left: -1.1em;
+      }
+
+      .md-task-box {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 14px;
+        height: 14px;
+        margin-right: 6px;
+        border-radius: 3px;
+        border: 1.5px solid var(--md-sys-color-outline, #8492a6);
+        font-size: 10px;
+        font-weight: 700;
+        line-height: 1;
+        vertical-align: -1px;
+        color: transparent;
+        user-select: none;
+      }
+
+      .md-task-checked {
+        background-color: var(--marked-down-link-color, var(--md-sys-color-primary, #4361ee));
+        border-color: var(--marked-down-link-color, var(--md-sys-color-primary, #4361ee));
+        color: var(--md-sys-color-on-primary, #ffffff);
       }
 
       li:last-child {
@@ -262,6 +349,12 @@ export class MarkedDown extends LitElement {
         font-size: 0.95em;
       }
 
+      :host([compact]) table {
+        display: block;
+        overflow-x: auto;
+        margin: 0.45em 0;
+      }
+
       th,
       td {
         border: 1px solid var(--md-sys-color-outline-variant, var(--_md-border-color));
@@ -281,6 +374,11 @@ export class MarkedDown extends LitElement {
         border-radius: 8px;
         display: block;
         margin: 0.875em auto;
+      }
+
+      :host([compact]) img {
+        max-height: 140px;
+        margin: 0.35em 0;
       }
 
       code,
@@ -465,6 +563,12 @@ export class MarkedDown extends LitElement {
   static properties = {
     content: { type: String },
     transform: { attribute: false },
+    breaks: { type: Boolean, reflect: true },
+    inline: { type: Boolean, reflect: true },
+    compact: { type: Boolean, reflect: true },
+    clamp: { type: Boolean, reflect: true },
+    externalLinks: { type: Boolean, attribute: 'external-links', reflect: true },
+    noLinks: { type: Boolean, attribute: 'no-links', reflect: true },
 
     fetching: { type: Boolean },
     error: { type: Object },
@@ -474,6 +578,12 @@ export class MarkedDown extends LitElement {
     super()
     this.content = ''
     this.transform = null
+    this.breaks = false
+    this.inline = false
+    this.compact = false
+    this.clamp = false
+    this.externalLinks = false
+    this.noLinks = false
     this.fetching = false
     this.error = null
     this._renderId = 0
@@ -563,14 +673,23 @@ export class MarkedDown extends LitElement {
       return html`<md-circular-progress indeterminate></md-circular-progress>`
     }
     if (!this.shadowRoot) {
-      return html`<div data-marked-down-content></div>`
+      return this.inline
+        ? html`<span data-marked-down-content></span>`
+        : html`<div data-marked-down-content></div>`
     }
-    return html`
-      <div data-marked-down-content></div>
-      <div data-marked-down-slot>
-        <slot @slotchange=${() => this.renderMarkdown()}></slot>
-      </div>
-    `
+    return this.inline
+      ? html`
+          <span data-marked-down-content></span>
+          <span data-marked-down-slot>
+            <slot @slotchange=${() => this.renderMarkdown()}></slot>
+          </span>
+        `
+      : html`
+          <div data-marked-down-content></div>
+          <div data-marked-down-slot>
+            <slot @slotchange=${() => this.renderMarkdown()}></slot>
+          </div>
+        `
   }
 
   escapeHtml = (unsafe) => escapeHtml(unsafe)
@@ -616,6 +735,10 @@ export class MarkedDown extends LitElement {
     if (
       changedProperties.has('content') ||
       changedProperties.has('transform') ||
+      changedProperties.has('breaks') ||
+      changedProperties.has('inline') ||
+      changedProperties.has('externalLinks') ||
+      changedProperties.has('noLinks') ||
       changedProperties.has('fetching') ||
       changedProperties.has('error')
     ) {
@@ -655,10 +778,25 @@ export class MarkedDown extends LitElement {
     }
 
     allText = allText.trim()
-    let m = markedInstance.parse(allText)
+    const parseOptions = { breaks: Boolean(this.breaks) }
+    let m = this.inline ? markedInstance.parseInline(allText, parseOptions) : markedInstance.parse(allText, parseOptions)
     m = purify.sanitize(m)
-    let d = document.createElement('div')
+    let d = document.createElement(this.inline ? 'span' : 'div')
     d.innerHTML = m
+
+    if (this.noLinks) {
+      for (const anchor of Array.from(d.querySelectorAll('a'))) {
+        anchor.replaceWith(...anchor.childNodes)
+      }
+    } else if (this.externalLinks) {
+      for (const anchor of d.querySelectorAll('a[href]')) {
+        const href = (anchor.getAttribute('href') || '').trim()
+        if (/^https?:\/\//i.test(href)) {
+          anchor.setAttribute('target', '_blank')
+          anchor.setAttribute('rel', 'noopener noreferrer')
+        }
+      }
+    }
 
     // Assign stable, deduplicated slug IDs to all headings for deep links and outlines
     const usedIds = new Set()
